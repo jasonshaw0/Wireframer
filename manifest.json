@@ -1,0 +1,18 @@
+{
+  "name": "Gemini UI Studio",
+  "id": "gemini-ui-studio-plugin",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": [
+      "https://generativelanguage.googleapis.com/v1beta2/models/",
+      "https://*.googleapis.com"
+    ]
+  },
+  "capabilities": [],
+  "enableProposedApi": false,
+  "permissions": ["currentuser"]
+}

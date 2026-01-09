@@ -1,0 +1,33 @@
+{
+  "name": "gemini-ui-studio",
+  "version": "1.0.0",
+  "description": "AI-powered prompt-to-UI engine for Figma using Google Gemini 3",
+  "main": "dist/code.js",
+  "scripts": {
+    "build": "node esbuild.config.js",
+    "watch": "node esbuild.config.js --watch",
+    "dev": "npm run watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "figma",
+    "plugin",
+    "ai",
+    "gemini",
+    "ui-generation",
+    "design"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.98.0",
+    "@types/react": "^18.2.48",
+    "@types/react-dom": "^18.2.18",
+    "esbuild": "^0.20.0",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  }
+}
