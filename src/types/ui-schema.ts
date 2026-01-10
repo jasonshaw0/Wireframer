@@ -28,10 +28,10 @@ export interface GradientStop {
 
 export interface GradientFill {
   type:
-    | "GRADIENT_LINEAR"
-    | "GRADIENT_RADIAL"
-    | "GRADIENT_ANGULAR"
-    | "GRADIENT_DIAMOND";
+  | "GRADIENT_LINEAR"
+  | "GRADIENT_RADIAL"
+  | "GRADIENT_ANGULAR"
+  | "GRADIENT_DIAMOND";
   gradientStops: GradientStop[];
   gradientTransform?: number[][];
 }
@@ -287,9 +287,10 @@ export interface GenerationRequest {
 
 // Gemini model options
 export type GeminiModel =
-  | "gemini-2.5-flash-lite"
-  | "gemini-3-flash-preview"
-  | "gemini-3-pro-preview";
+  | "gemini-2.0-flash"
+  | "gemini-1.5-pro"
+  | "gemini-1.5-flash"
+  | string;
 
 // Generation history item
 export interface HistoryItem {
@@ -304,27 +305,33 @@ export interface HistoryItem {
 // Plugin messages
 export interface PluginMessage {
   type:
-    | "create-ui"
-    | "update-ui"
-    | "update-selection"
-    | "get-selection"
-    | "export-code"
-    | "apply-design-tokens"
-    | "resize-ui"
-    | "notify"
-    | "selection-changed"
-    | "save-api-key"
-    | "load-api-key"
-    | "api-key-loaded"
-    | "clear-history"
-    | "analyze-selection"
-    | "selection-analyzed"
-    | "node-created"
-    | "node-updated"
-    | "node-deleted"
-    | "get-last-node"
-    | "last-node-info"
-    | "delete-node"
-    | "duplicate-node";
+  | "create-ui"
+  | "update-ui"
+  | "update-selection"
+  | "get-selection"
+  | "export-code"
+  | "apply-design-tokens"
+  | "resize-ui"
+  | "minimize-ui"
+  | "restore-ui"
+  | "notify"
+  | "selection-changed"
+  | "save-api-key"
+  | "load-api-key"
+  | "api-key-loaded"
+  | "clear-history"
+  | "analyze-selection"
+  | "selection-analyzed"
+  | "node-created"
+  | "node-updated"
+  | "node-deleted"
+  | "build-progress"
+  | "get-last-node"
+  | "last-node-info"
+  | "delete-node"
+  | "duplicate-node"
+  | "fix-selection-layout"
+  | "layout-analysis-complete"
+  | "selection-context-update";
   data?: unknown;
 }

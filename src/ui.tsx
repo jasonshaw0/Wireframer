@@ -1,6 +1,7 @@
 /**
- * Gemini UI Studio - Plugin UI
+ * Gemini UI Studio v3.0 - Plugin UI
  * Redesigned compact interface with advanced features
+ * Features: Resize, Minimize, Dark/Light Theme, Tools Panel
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -23,8 +24,78 @@ import {
     IconPalette, IconTarget, IconCode, IconBarChart, IconWand,
     IconLayout, IconMobile, IconMonitor, IconTablet, IconSun, IconMoon,
     IconForm, IconCard, IconNavigation, IconModal, IconList,
-    IconDashboard, IconLanding, IconComponent, IconInfo, IconKeyboard, IconSave
+    IconDashboard, IconLanding, IconComponent, IconInfo, IconKeyboard, IconSave,
+    IconMinimize, IconTools, IconImage, IconVariants, IconLightbulb,
+    IconCircuit, IconFlowchart, IconMath, IconFix, IconScan, IconUpload
 } from './components/icons';
+import { ResizeHandle, MinimizedIcon } from './components/ResizeHandle';
+import { processImage, handlePaste } from './services/vision';
+import { SuggestionPill } from './components/SuggestionPill';
+
+// ============================================================================
+// Error Boundary
+// ============================================================================
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: Error | null; errorInfo: React.ErrorInfo | null }> {
+    constructor(props: { children: React.ReactNode }) {
+        super(props);
+        this.state = { hasError: false, error: null, errorInfo: null };
+    }
+
+    static getDerivedStateFromError(error: Error) {
+        return { hasError: true, error };
+    }
+
+    componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+        this.setState({ errorInfo });
+        console.error("Uncaught error:", error, errorInfo);
+    }
+
+    render() {
+        if (this.state.hasError) {
+            return (
+                <div style={{
+                    padding: '24px',
+                    height: '100vh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    background: 'var(--bg-primary)',
+                    color: 'var(--text-primary)'
+                }}>
+                    <div style={{ marginBottom: '16px', color: 'var(--danger)' }}>
+                        <IconWarning size={48} />
+                    </div>
+                    <h2 style={{ marginBottom: '8px', fontSize: '18px', fontWeight: 600 }}>Something went wrong</h2>
+                    <p style={{ marginBottom: '24px', color: 'var(--text-secondary)', fontSize: '14px', maxWidth: '300px' }}>
+                        The plugin encountered an unexpected error.
+                    </p>
+                    <button
+                        className="btn btn-primary"
+                        onClick={() => {
+                            this.setState({ hasError: false, error: null });
+                            window.location.reload();
+                        }}
+                    >
+                        <IconRefresh size={14} /> Reload Plugin
+                    </button>
+                    {this.state.error && (
+                        <details style={{ marginTop: '24px', width: '100%', textAlign: 'left', background: 'var(--bg-secondary)', padding: '12px', borderRadius: '8px', fontSize: '12px', overflow: 'auto', maxHeight: '200px' }}>
+                            <summary style={{ cursor: 'pointer', marginBottom: '8px', color: 'var(--text-secondary)' }}>Error Details</summary>
+                            <pre style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--danger)' }}>
+                                {this.state.error.toString()}
+                            </pre>
+                        </details>
+                    )}
+                </div>
+            );
+        }
+
+        return this.props.children;
+    }
+}
 
 // ============================================================================
 // Types
@@ -41,7 +112,7 @@ interface AppState {
     isGenerating: boolean;
     error: string | null;
     history: HistoryItem[];
-    activeTab: 'generate' | 'templates' | 'history' | 'settings';
+    activeTab: 'generate' | 'tools' | 'templates' | 'history' | 'settings';
     selectedCategory: TemplateCategory | 'all';
     lastSchema: GeneratedUISchema | null;
     refinementMode: boolean;
@@ -49,6 +120,10 @@ interface AppState {
     // UI state
     expandedSections: Record<string, boolean>;
     showAdvanced: boolean;
+    // Window state
+    isMinimized: boolean;
+    windowSize: { width: number; height: number };
+    theme: 'light' | 'dark' | 'auto';
     // Analytics
     totalGenerations: number;
     successRate: number;
@@ -59,6 +134,25 @@ interface AppState {
     isBuilding: boolean;
     buildLog: { type: string; name: string; time: number }[];
     nodeCount: number;
+    // Vision
+    isDragging: boolean;
+    importedImage: string | null; // Base64
+    // Context
+    selectionContext: { count: number; type: string; hasAutoLayout?: boolean; text?: string; name?: string } | null;
+    // Settings
+    settings: AppSettings;
+}
+
+export interface AppSettings {
+    // General
+    language: 'en' | 'es' | 'fr' | 'ja' | 'de';
+    notifications: boolean;
+    // AI
+    defaultModel: GeminiModel;
+    temperature: number;
+    // Editor
+    layerPrefix: string;
+    autoLayoutStrictness: 'strict' | 'loose';
 }
 
 interface QuickPreset {
@@ -539,62 +633,294 @@ const HistoryPanel: React.FC<{
 // Settings Panel
 // ============================================================================
 
+// ============================================================================
+// Settings Panel
+// ============================================================================
+
 const SettingsPanel: React.FC<{
     apiKey: string;
+    settings: AppSettings;
     onApiKeyChange: (key: string) => void;
     onClearApiKey: () => void;
-}> = ({ apiKey, onApiKeyChange, onClearApiKey }) => {
+    onSettingsChange: (settings: AppSettings) => void;
+}> = ({ apiKey, settings, onApiKeyChange, onClearApiKey, onSettingsChange }) => {
+    const [activeTab, setActiveTab] = useState<'general' | 'ai' | 'editor' | 'about'>('general');
     const [newKey, setNewKey] = useState('');
     const [showKey, setShowKey] = useState(false);
+    const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
+    const [testMessage, setTestMessage] = useState('');
 
     const maskedKey = apiKey ? `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}` : '';
 
+    const handleTestConnection = async () => {
+        if (!apiKey) return;
+        setTestStatus('testing');
+        setTestMessage('Testing connection...');
+
+        try {
+            const service = getGeminiService(apiKey);
+            const result = await service.testConnection(settings.defaultModel);
+
+            if (result.success) {
+                setTestStatus('success');
+                setTestMessage('Connected successfully!');
+            } else {
+                setTestStatus('error');
+                setTestMessage(result.message);
+            }
+        } catch (e) {
+            setTestStatus('error');
+            setTestMessage(e instanceof Error ? e.message : 'Connection failed');
+        }
+    };
+
+    const updateSetting = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+        onSettingsChange({ ...settings, [key]: value });
+        // Reset test status when settings change
+        if (key === 'defaultModel') {
+            setTestStatus('idle');
+            setTestMessage('');
+        }
+    };
+
+    const renderTabContent = () => {
+        switch (activeTab) {
+            case 'general':
+                return (
+                    <div className="settings-content">
+                        <div className="setting-group">
+                            <label className="setting-label">Language</label>
+                            <select
+                                className="select-sm"
+                                value={settings.language}
+                                onChange={(e) => updateSetting('language', e.target.value as any)}
+                            >
+                                <option value="en">English (US)</option>
+                                <option value="es">Español</option>
+                                <option value="fr">Français</option>
+                                <option value="de">Deutsch</option>
+                                <option value="ja">日本語</option>
+                            </select>
+                        </div>
+                        <div className="setting-group">
+                            <label className="setting-label flex-row">
+                                <span className="flex-1">Notifications</span>
+                                <input
+                                    type="checkbox"
+                                    checked={settings.notifications}
+                                    onChange={(e) => updateSetting('notifications', e.target.checked)}
+                                />
+                            </label>
+                            <p className="setting-help">Show success/error toasts inside the plugin.</p>
+                        </div>
+                        <div className="setting-group">
+                            <label className="setting-label">Reset Defaults</label>
+                            <button className="btn btn-sm btn-text danger" onClick={() => {
+                                onSettingsChange({
+                                    language: 'en',
+                                    notifications: true,
+                                    defaultModel: 'gemini-2.0-flash',
+                                    temperature: 0.7,
+                                    layerPrefix: 'AI',
+                                    autoLayoutStrictness: 'loose'
+                                });
+                            }}>
+                                <IconRefresh size={12} /> Reset to Default Settings
+                            </button>
+                        </div>
+                    </div>
+                );
+            case 'ai':
+                return (
+                    <div className="settings-content">
+                        <div className="setting-group">
+                            <label className="setting-label">API Key</label>
+                            <div className="key-display">
+                                <code>{showKey ? apiKey : maskedKey}</code>
+                                <IconBtn
+                                    icon={showKey ? <IconEyeOff size={12} /> : <IconEye size={12} />}
+                                    onClick={() => setShowKey(!showKey)}
+                                    title={showKey ? 'Hide' : 'Show'}
+                                    size="sm"
+                                />
+                            </div>
+                            <div className="key-update">
+                                <input
+                                    type="password"
+                                    value={newKey}
+                                    onChange={(e) => setNewKey(e.target.value)}
+                                    placeholder="Enter new key"
+                                    className="input-sm"
+                                />
+                                <button
+                                    className="btn btn-sm"
+                                    onClick={() => { onApiKeyChange(newKey); setNewKey(''); }}
+                                    disabled={!newKey.trim()}
+                                >
+                                    Update
+                                </button>
+                            </div>
+
+                            {
+                                apiKey && (
+                                    <div className={`connection-status ${testStatus}`}>
+                                        <div className="status-header">
+                                            <button
+                                                className="btn btn-sm btn-outline text-left"
+                                                onClick={handleTestConnection}
+                                                disabled={testStatus === 'testing'}
+                                                style={{ flex: 1 }}
+                                            >
+                                                {testStatus === 'testing' ? <Spinner size={12} /> : <IconRefresh size={12} />}
+                                                Test Connection
+                                            </button>
+                                            {testStatus === 'success' && <IconCheck size={16} color="var(--success)" />}
+                                            {testStatus === 'error' && <IconWarning size={16} color="var(--danger)" />}
+                                        </div>
+                                        {testMessage && (
+                                            <p className={`status-message ${testStatus}`}>
+                                                {testMessage}
+                                            </p>
+                                        )}
+                                    </div>
+                                )
+                            }
+
+                            <button className="btn btn-sm btn-text danger" onClick={onClearApiKey}>
+                                <IconTrash size={12} /> Remove Key
+                            </button>
+                        </div >
+
+                        <div className="setting-group">
+                            <label className="setting-label">Model Selection</label>
+                            <div className="model-selector">
+                                <select
+                                    className="select-sm"
+                                    value={['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'].includes(settings.defaultModel) ? settings.defaultModel : 'custom'}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val !== 'custom') {
+                                            updateSetting('defaultModel', val as GeminiModel);
+                                        } else {
+                                            // Switch to custom mode, keep current value if it's already custom, or default to empty
+                                            if (['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'].includes(settings.defaultModel)) {
+                                                updateSetting('defaultModel', '');
+                                            }
+                                        }
+                                    }}
+                                >
+                                    <option value="gemini-2.0-flash">Gemini 2.0 Flash (Recommended)</option>
+                                    <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                                    <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+                                    <option value="custom">Custom / Experimental...</option>
+                                </select>
+
+                                {(!['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'].includes(settings.defaultModel)) && (
+                                    <div className="custom-model-input">
+                                        <input
+                                            type="text"
+                                            className="input-sm"
+                                            placeholder="Enter Model ID (e.g. gemini-1.5-pro-002)"
+                                            value={settings.defaultModel}
+                                            onChange={(e) => updateSetting('defaultModel', e.target.value)}
+                                        />
+                                        <p className="setting-help warning">
+                                            <IconWarning size={10} /> You are using a custom model ID. Ensure you have access.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="setting-group">
+                            <label className="setting-label">Temperature: {settings.temperature}</label>
+                            <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.1"
+                                value={settings.temperature}
+                                onChange={(e) => updateSetting('temperature', parseFloat(e.target.value))}
+                                className="w-full"
+                            />
+                            <p className="setting-help">Lower context is more deterministic, higher is more creative.</p>
+                        </div>
+                    </div >
+                );
+            case 'editor':
+                return (
+                    <div className="settings-content">
+                        <div className="setting-group">
+                            <label className="setting-label">Auto-Layout Strictness</label>
+                            <select
+                                className="select-sm"
+                                value={settings.autoLayoutStrictness}
+                                onChange={(e) => updateSetting('autoLayoutStrictness', e.target.value as any)}
+                            >
+                                <option value="loose">Loose (Adaptive)</option>
+                                <option value="strict">Strict (Grid Enforced)</option>
+                            </select>
+                        </div>
+                        <div className="setting-group">
+                            <label className="setting-label">Generated Layer Prefix</label>
+                            <input
+                                type="text"
+                                className="input-sm"
+                                value={settings.layerPrefix}
+                                onChange={(e) => updateSetting('layerPrefix', e.target.value)}
+                            />
+                        </div>
+                    </div>
+                );
+            case 'about':
+                return (
+                    <div className="settings-content centered">
+                        <div className="about-logo">
+                            <IconSparkles size={32} color="var(--primary)" />
+                        </div>
+                        <h4>Gemini UI Studio</h4>
+                        <p className="version">Version 3.1.0</p>
+                        <p className="about-desc">AI-powered design companion for Figma, powered by Google Gemini 2.0.</p>
+                        <div className="about-links">
+                            <a href="#" className="link">Documentation</a>
+                            <a href="#" className="link">Report Issue</a>
+                        </div>
+                    </div>
+                );
+        }
+    };
+
     return (
-        <div className="settings-panel">
-            <Section title="API Key" icon={<IconKey size={14} />} expanded={true} onToggle={() => { }}>
-                <div className="key-display">
-                    <code>{showKey ? apiKey : maskedKey}</code>
-                    <IconBtn
-                        icon={showKey ? <IconEyeOff size={12} /> : <IconEye size={12} />}
-                        onClick={() => setShowKey(!showKey)}
-                        title={showKey ? 'Hide' : 'Show'}
-                        size="sm"
-                    />
-                </div>
-
-                <div className="key-update">
-                    <input
-                        type="password"
-                        value={newKey}
-                        onChange={(e) => setNewKey(e.target.value)}
-                        placeholder="Enter new key"
-                        className="input-sm"
-                    />
-                    <button
-                        className="btn btn-sm"
-                        onClick={() => { onApiKeyChange(newKey); setNewKey(''); }}
-                        disabled={!newKey.trim()}
-                    >
-                        Update
-                    </button>
-                </div>
-
-                <button className="btn btn-sm btn-danger btn-full" onClick={onClearApiKey}>
-                    <IconTrash size={12} /> Remove Key
+        <div className="settings-panel-upgraded">
+            <div className="settings-sidebar">
+                <button
+                    className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('general')}
+                >
+                    <IconSettings size={14} /> <span>General</span>
                 </button>
-            </Section>
-
-            <Section title="Shortcuts" icon={<IconKeyboard size={14} />} expanded={true} onToggle={() => { }}>
-                <div className="shortcuts">
-                    <div className="shortcut"><kbd>Ctrl+Enter</kbd> <span>Generate</span></div>
-                    <div className="shortcut"><kbd>Esc</kbd> <span>Cancel</span></div>
-                </div>
-            </Section>
-
-            <Section title="About" icon={<IconInfo size={14} />} expanded={true} onToggle={() => { }}>
-                <p className="about-text">Gemini UI Studio v2.0</p>
-                <p className="hint">AI-powered Figma design generation</p>
-            </Section>
+                <button
+                    className={`settings-tab ${activeTab === 'ai' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('ai')}
+                >
+                    <IconSparkles size={14} /> <span>AI Config</span>
+                </button>
+                <button
+                    className={`settings-tab ${activeTab === 'editor' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('editor')}
+                >
+                    <IconEdit size={14} /> <span>Editor</span>
+                </button>
+                <button
+                    className={`settings-tab ${activeTab === 'about' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('about')}
+                >
+                    <IconInfo size={14} /> <span>About</span>
+                </button>
+            </div>
+            <div className="settings-main">
+                {renderTabContent()}
+            </div>
         </div>
     );
 };
@@ -622,6 +948,9 @@ const App: React.FC = () => {
         lastNodeId: null,
         expandedSections: { model: true, quick: true, prompt: true },
         showAdvanced: false,
+        isMinimized: false,
+        windowSize: { width: 420, height: 640 },
+        theme: 'auto',
         totalGenerations: 0,
         successRate: 100,
         avgGenerationTime: 0,
@@ -629,6 +958,17 @@ const App: React.FC = () => {
         isBuilding: false,
         buildLog: [],
         nodeCount: 0,
+        isDragging: false,
+        importedImage: null,
+        selectionContext: null,
+        settings: {
+            language: 'en',
+            notifications: true,
+            defaultModel: 'gemini-2.0-flash',
+            temperature: 0.7,
+            layerPrefix: 'AI',
+            autoLayoutStrictness: 'loose'
+        }
     });
 
     const geminiServiceRef = useRef<GeminiService | null>(null);
@@ -638,6 +978,7 @@ const App: React.FC = () => {
     useEffect(() => {
         parent.postMessage({ pluginMessage: { type: 'load-api-key' } }, '*');
 
+        // localStorage may not be available in Figma's data: URL context
         try {
             const saved = localStorage.getItem('gemini-ui-studio');
             if (saved) {
@@ -651,7 +992,7 @@ const App: React.FC = () => {
                 }));
             }
         } catch (e) {
-            console.error('Failed to load saved data:', e);
+            // Ignore - localStorage not available in Figma plugin
         }
     }, []);
 
@@ -697,6 +1038,29 @@ const App: React.FC = () => {
                         refinementMode: false,
                     }));
                     break;
+                case 'layout-analysis-complete':
+                    // @ts-ignore
+                    const analysisData = msg.data as { analysis: any, serialized: string };
+                    const prompt = `Reconstruct this layout into a clean Auto-Layout hierarchy.
+Physics Analysis:
+- Messiness: ${Math.round(analysisData.analysis.messinessScore * 100)}%
+- Structure: ${analysisData.analysis.suggestedStructure}
+- Findings: ${analysisData.analysis.explanation}
+
+Context (JSON):
+${analysisData.serialized}
+
+Ensure proper nesting of Frames. If structure is GRID, use Wrap behavior.`;
+
+                    setState(s => ({
+                        ...s,
+                        prompt: prompt,
+                        activeTab: 'generate'
+                    }));
+                    break;
+                case 'selection-context-update':
+                    setState(s => ({ ...s, selectionContext: msg.data as any }));
+                    break;
             }
         };
 
@@ -704,7 +1068,7 @@ const App: React.FC = () => {
         return () => window.removeEventListener('message', handleMessage);
     }, []);
 
-    // Save data when it changes
+    // Save data when it changes (localStorage may not be available)
     useEffect(() => {
         try {
             localStorage.setItem('gemini-ui-studio', JSON.stringify({
@@ -714,7 +1078,7 @@ const App: React.FC = () => {
                 avgGenerationTime: state.avgGenerationTime,
             }));
         } catch (e) {
-            console.error('Failed to save data:', e);
+            // Ignore - localStorage not available in Figma plugin
         }
     }, [state.history, state.totalGenerations, state.successRate, state.avgGenerationTime]);
 
@@ -897,13 +1261,183 @@ const App: React.FC = () => {
         }));
     }, []);
 
+    // Handle Image Paste
+    useEffect(() => {
+        const onPaste = async (e: ClipboardEvent) => {
+            // Only handle paste if we are in the app
+            try {
+                // @ts-ignore - React ClipboardEvent vs Native ClipboardEvent mismatch
+                handlePaste(e, async (file) => {
+                    const base64 = await processImage(file);
+                    setState(s => ({
+                        ...s,
+                        importedImage: base64,
+                        activeTab: 'tools', // Switch to tools tab to show preview
+                        prompt: s.prompt || "Recreate this UI as editable Figma layers"
+                    }));
+                });
+            } catch (err) {
+                console.error("Paste error", err);
+            }
+        };
+
+        window.addEventListener('paste', onPaste);
+        return () => window.removeEventListener('paste', onPaste);
+    }, []);
+
+    // Handle Image Drop
+    const handleDrop = useCallback(async (e: React.DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setState(s => ({ ...s, isDragging: false }));
+
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith('image/')) {
+            try {
+                const base64 = await processImage(file);
+                setState(s => ({
+                    ...s,
+                    importedImage: base64,
+                    prompt: s.prompt || "Recreate this UI as editable Figma layers"
+                }));
+            } catch (err) {
+                setState(s => ({ ...s, error: 'Failed to process image' }));
+            }
+        }
+    }, []);
+
+    const handleDragOver = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!state.isDragging) {
+            setState(s => ({ ...s, isDragging: true }));
+        }
+    }, [state.isDragging]);
+
+    const handleDragLeave = useCallback((e: React.DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setState(s => ({ ...s, isDragging: false }));
+    }, []);
+
+    // Handle Generation from Image
+    const handleGenerateFromImage = useCallback(async () => {
+        if (!state.importedImage || !geminiServiceRef.current) return;
+
+        setState(s => ({ ...s, isGenerating: true, error: null }));
+        generationStartTime.current = Date.now();
+
+        try {
+            const schema = await geminiServiceRef.current.generateFromImage(
+                state.importedImage,
+                state.prompt,
+                'gemini-2.0-flash'
+            );
+
+            setState(s => ({ ...s, lastSchema: schema }));
+            parent.postMessage({ pluginMessage: { type: 'create-ui', data: schema } }, '*');
+
+            // Stats update
+            const duration = Date.now() - generationStartTime.current;
+            setState(s => ({
+                ...s,
+                isGenerating: false,
+                importedImage: null, // Clear image after generation
+                totalGenerations: s.totalGenerations + 1,
+                avgGenerationTime: Math.round(((s.avgGenerationTime * s.totalGenerations) + duration) / (s.totalGenerations + 1))
+            }));
+        } catch (err) {
+            setState(s => ({
+                ...s,
+                isGenerating: false,
+                error: err instanceof Error ? err.message : 'Generation failed'
+            }));
+        }
+    }, [state.importedImage, state.prompt]);
+
+    // Handle minimize
+    const handleMinimize = useCallback(() => {
+        setState(s => ({ ...s, isMinimized: true }));
+        parent.postMessage({ pluginMessage: { type: 'minimize-ui' } }, '*');
+    }, []);
+
+    // Handle restore from minimized
+    const handleRestore = useCallback(() => {
+        setState(s => ({ ...s, isMinimized: false }));
+        parent.postMessage({
+            pluginMessage: {
+                type: 'restore-ui',
+                data: state.windowSize
+            }
+        }, '*');
+    }, [state.windowSize]);
+
+    // Handle resize
+    const handleResize = useCallback((delta: { width: number; height: number }) => {
+        setState(s => {
+            const newWidth = Math.max(280, Math.min(600, s.windowSize.width + delta.width));
+            const newHeight = Math.max(300, Math.min(900, s.windowSize.height + delta.height));
+            parent.postMessage({
+                pluginMessage: {
+                    type: 'resize-ui',
+                    data: { width: newWidth, height: newHeight }
+                }
+            }, '*');
+            return { ...s, windowSize: { width: newWidth, height: newHeight } };
+        });
+    }, []);
+
+    // Handle theme change
+    const handleThemeChange = useCallback((theme: 'light' | 'dark' | 'auto') => {
+        setState(s => ({ ...s, theme }));
+        // Apply theme immediately
+        if (theme === 'auto') {
+            document.documentElement.removeAttribute('data-theme');
+        } else {
+            document.documentElement.setAttribute('data-theme', theme);
+        }
+        // Save to localStorage (may fail in Figma's data: URL context)
+        try {
+            localStorage.setItem('gemini-theme', theme);
+        } catch (e) {
+            // localStorage not available in Figma plugin iframe
+        }
+    }, []);
+
+    // Apply saved theme on mount
+    useEffect(() => {
+        try {
+            const savedTheme = localStorage.getItem('gemini-theme') as 'light' | 'dark' | 'auto' | null;
+            if (savedTheme) {
+                handleThemeChange(savedTheme);
+                setState(s => ({ ...s, theme: savedTheme }));
+            }
+        } catch (e) {
+            // localStorage not available in Figma plugin iframe
+        }
+    }, []);
+
     // Render API key setup if not set
     if (!state.apiKeySet) {
         return <ApiKeySetup onSubmit={handleApiKeySubmit} />;
     }
 
+    // Render minimized icon if minimized
+    if (state.isMinimized) {
+        return (
+            <div className="app minimized">
+                <MinimizedIcon onClick={handleRestore} />
+            </div>
+        );
+    }
+
     return (
-        <div className="app">
+        <div className="app" data-theme={state.theme !== 'auto' ? state.theme : undefined}>
+            {/* Resize Handles */}
+            <ResizeHandle position="right" onResize={handleResize} />
+            <ResizeHandle position="bottom" onResize={handleResize} />
+            <ResizeHandle position="corner" onResize={handleResize} />
+
             {/* Header with tabs */}
             <header className="header">
                 <div className="header-brand">
@@ -911,19 +1445,37 @@ const App: React.FC = () => {
                     <span>Gemini UI</span>
                 </div>
                 <nav className="header-nav">
-                    {(['generate', 'templates', 'history', 'settings'] as const).map((tab) => (
+                    {(['generate', 'tools', 'templates', 'history', 'settings'] as const).map((tab) => (
                         <button
                             key={tab}
                             className={`nav-btn ${state.activeTab === tab ? 'active' : ''}`}
                             onClick={() => setState(s => ({ ...s, activeTab: tab }))}
+                            title={tab.charAt(0).toUpperCase() + tab.slice(1)}
                         >
                             {tab === 'generate' && <IconSparkles size={14} />}
+                            {tab === 'tools' && <IconTools size={14} />}
                             {tab === 'templates' && <IconGrid size={14} />}
                             {tab === 'history' && <IconHistory size={14} />}
                             {tab === 'settings' && <IconSettings size={14} />}
                         </button>
                     ))}
                 </nav>
+                <div className="window-controls">
+                    <button
+                        className="window-btn"
+                        onClick={() => handleThemeChange(state.theme === 'dark' ? 'light' : 'dark')}
+                        title={state.theme === 'dark' ? 'Light mode' : 'Dark mode'}
+                    >
+                        {state.theme === 'dark' ? <IconSun size={14} /> : <IconMoon size={14} />}
+                    </button>
+                    <button
+                        className="window-btn minimize"
+                        onClick={handleMinimize}
+                        title="Minimize"
+                    >
+                        <IconMinimize size={14} />
+                    </button>
+                </div>
             </header>
 
             {/* Error Banner */}
@@ -1009,6 +1561,146 @@ const App: React.FC = () => {
                     </div>
                 )}
 
+                {state.activeTab === 'tools' && (
+                    <div className="tools-panel">
+                        {/* Smart Auto-Layout Fixer */}
+                        <div className="tool-card" onClick={() => {
+                            parent.postMessage({ pluginMessage: { type: 'fix-selection-layout' } }, '*');
+                        }}>
+                            <div className="tool-card-header">
+                                <div className="tool-card-icon"><IconFix size={18} /></div>
+                                <div className="tool-card-title">Auto-Layout Fixer</div>
+                            </div>
+                            <div className="tool-card-desc">
+                                Analyze and fix messy layouts. Automatically apply proper auto-layout, spacing, and alignment.
+                            </div>
+                        </div>
+
+                        {/* Design Variants */}
+                        <div className="tool-card" onClick={() => {
+                            setState(s => ({ ...s, prompt: `Generate 3 visual variants of the current design: ${state.lastSchema?.name || 'the selected element'}`, activeTab: 'generate' }));
+                        }}>
+                            <div className="tool-card-header">
+                                <div className="tool-card-icon"><IconVariants size={18} /></div>
+                                <div className="tool-card-title">Design Variants</div>
+                            </div>
+                            <div className="tool-card-desc">
+                                Generate multiple visual variations of your design for A/B testing.
+                            </div>
+                        </div>
+
+                        {/* Contextual Suggestions */}
+                        <div className="tool-card" onClick={() => {
+                            parent.postMessage({ pluginMessage: { type: 'analyze-selection' } }, '*');
+                        }}>
+                            <div className="tool-card-header">
+                                <div className="tool-card-icon"><IconLightbulb size={18} /></div>
+                                <div className="tool-card-title">Smart Suggestions</div>
+                            </div>
+                            <div className="tool-card-desc">
+                                Get AI-powered suggestions for components to add based on your selection.
+                            </div>
+                        </div>
+
+                        {/* Screenshot to Figma */}
+                        <div
+                            className={`tool-card ${state.isDragging ? 'drag-active' : ''}`}
+                            onDragOver={handleDragOver}
+                            onDragLeave={handleDragLeave}
+                            onDrop={handleDrop}
+                            onClick={() => !state.importedImage && document.getElementById('file-upload')?.click()}
+                        >
+                            <input
+                                type="file"
+                                id="file-upload"
+                                style={{ display: 'none' }}
+                                accept="image/*"
+                                onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) {
+                                        const base64 = await processImage(file);
+                                        setState(s => ({ ...s, importedImage: base64, prompt: s.prompt || "Recreate this UI as editable Figma layers" }));
+                                    }
+                                }}
+                            />
+
+                            {state.importedImage ? (
+                                <div className="image-preview-container">
+                                    <div className="image-preview" style={{ backgroundImage: `url(data:image/jpeg;base64,${state.importedImage})` }} />
+                                    <div className="image-actions">
+                                        <button
+                                            className="btn btn-primary"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleGenerateFromImage();
+                                            }}
+                                            disabled={state.isGenerating}
+                                        >
+                                            {state.isGenerating ? 'Analyzing...' : 'Generate Design'}
+                                        </button>
+                                        <button
+                                            className="btn btn-icon"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setState(s => ({ ...s, importedImage: null }));
+                                            }}
+                                        >
+                                            <IconTrash size={14} />
+                                        </button>
+                                    </div>
+                                    <div className="image-prompt-input">
+                                        <input
+                                            type="text"
+                                            value={state.prompt}
+                                            onChange={(e) => setState(s => ({ ...s, prompt: e.target.value }))}
+                                            placeholder="Add instructions (e.g. 'Make it dark mode')"
+                                            onClick={(e) => e.stopPropagation()}
+                                        />
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="tool-card-header">
+                                        <div className="tool-card-icon"><IconScan size={18} /></div>
+                                        <div className="tool-card-title">Screenshot to Figma</div>
+                                    </div>
+                                    <div className="tool-card-desc">
+                                        {state.isDragging ? 'Drop image here' : 'Drag & drop a screenshot, paste from clipboard, or click to upload.'}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        {/* Diagram / Symbol Templates */}
+                        <Section
+                            title="Diagrams & Symbols"
+                            icon={<IconCircuit size={14} />}
+                            expanded={state.expandedSections.diagrams ?? true}
+                            onToggle={() => toggleSection('diagrams')}
+                        >
+                            <div className="diagram-grid">
+                                {[
+                                    { icon: <IconCircuit size={20} />, name: 'AND Gate', prompt: 'Draw an AND logic gate symbol with 2 inputs and 1 output' },
+                                    { icon: <IconCircuit size={20} />, name: 'OR Gate', prompt: 'Draw an OR logic gate symbol with 2 inputs and 1 output' },
+                                    { icon: <IconCircuit size={20} />, name: 'XOR Gate', prompt: 'Draw an XOR logic gate symbol with 2 inputs and 1 output' },
+                                    { icon: <IconCircuit size={20} />, name: 'NOT Gate', prompt: 'Draw a NOT gate (inverter) logic symbol' },
+                                    { icon: <IconFlowchart size={20} />, name: 'Flowchart', prompt: 'Create a simple flowchart with start, 2 process steps, a decision, and end' },
+                                    { icon: <IconMath size={20} />, name: 'Fraction', prompt: 'Draw a mathematical fraction with a numerator and denominator' },
+                                ].map((item, i) => (
+                                    <div
+                                        key={i}
+                                        className="diagram-item"
+                                        onClick={() => setState(s => ({ ...s, prompt: item.prompt, activeTab: 'generate' }))}
+                                    >
+                                        <div className="diagram-item-icon">{item.icon}</div>
+                                        <div className="diagram-item-name">{item.name}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </Section>
+                    </div>
+                )}
+
                 {state.activeTab === 'templates' && (
                     <TemplatesPanel
                         selectedCategory={state.selectedCategory}
@@ -1028,11 +1720,18 @@ const App: React.FC = () => {
                 {state.activeTab === 'settings' && (
                     <SettingsPanel
                         apiKey={state.apiKey}
+                        settings={state.settings}
                         onApiKeyChange={handleApiKeySubmit}
                         onClearApiKey={handleClearApiKey}
+                        onSettingsChange={(newSettings) => setState(s => ({ ...s, settings: newSettings }))}
                     />
                 )}
             </main>
+
+            <SuggestionPill
+                context={state.selectionContext}
+                onAction={(prompt) => setState(s => ({ ...s, prompt, activeTab: 'generate' }))}
+            />
         </div>
     );
 };
@@ -1042,4 +1741,8 @@ const App: React.FC = () => {
 // ============================================================================
 
 const root = createRoot(document.getElementById('root')!);
-root.render(<App />);
+root.render(
+    <ErrorBoundary>
+        <App />
+    </ErrorBoundary>
+);

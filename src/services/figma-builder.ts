@@ -295,9 +295,8 @@ export async function buildUIFromSchema(
 async function loadAllFonts(node: UINodeSchema): Promise<void> {
   if (node.type === "TEXT") {
     const textNode = node as TextNodeSchema;
-    const fontKey = `${textNode.textStyle.fontFamily}-${
-      textNode.textStyle.fontWeight || "Regular"
-    }`;
+    const fontKey = `${textNode.textStyle.fontFamily}-${textNode.textStyle.fontWeight || "Regular"
+      }`;
 
     if (!loadedFonts.has(fontKey)) {
       try {
@@ -342,7 +341,7 @@ async function buildNode(
     case "ELLIPSE":
       return buildEllipse(schema as EllipseNodeSchema);
     case "TEXT":
-      return buildText(schema as TextNodeSchema);
+      return await buildText(schema as TextNodeSchema);
     case "LINE":
       return buildLine(schema as LineNodeSchema);
     case "COMPONENT":
@@ -526,7 +525,13 @@ function buildEllipse(schema: EllipseNodeSchema): EllipseNode {
 /**
  * Build a Text node
  */
-function buildText(schema: TextNodeSchema): TextNode {
+/**
+ * Build a Text node
+ */
+async function buildText(schema: TextNodeSchema): Promise<TextNode> {
+  // Always ensure Inter-Regular is loaded because createText() defaults to it
+  await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+
   const text = figma.createText();
 
   applyBaseProperties(text, schema);
@@ -536,6 +541,14 @@ function buildText(schema: TextNodeSchema): TextNode {
 
   // Apply text style
   if (schema.textStyle) {
+    // If the schema uses a different font, load and apply it
+    if (schema.textStyle.fontFamily || schema.textStyle.fontWeight) {
+      const family = schema.textStyle.fontFamily || "Inter";
+      const style = schema.textStyle.fontWeight || "Regular";
+      await figma.loadFontAsync({ family, style });
+      text.fontName = { family, style };
+    }
+
     if (schema.textStyle.fontSize) {
       text.fontSize = schema.textStyle.fontSize;
     }

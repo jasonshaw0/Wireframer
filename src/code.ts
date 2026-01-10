@@ -9,6 +9,7 @@ import {
   focusOnNode,
 } from "./services/figma-builder";
 import type { GeneratedUISchema, PluginMessage } from "./types/ui-schema";
+import { analyzeLayout, serializeForAI } from "./services/layout-engine";
 
 // ============================================================================
 // Plugin Configuration
@@ -73,6 +74,20 @@ figma.ui.onmessage = async (msg: PluginMessage) => {
         handleResizeUI(msg.data as { width: number; height: number });
         break;
 
+      case "minimize-ui":
+        // Minimize to a small floating icon
+        figma.ui.resize(40, 40);
+        break;
+
+      case "restore-ui":
+        // Restore to saved or default size
+        const savedSize = msg.data as { width: number; height: number } | undefined;
+        figma.ui.resize(
+          savedSize?.width || PLUGIN_WIDTH,
+          savedSize?.height || PLUGIN_HEIGHT
+        );
+        break;
+
       case "notify":
         handleNotify(msg.data as { message: string; error?: boolean });
         break;
@@ -91,6 +106,10 @@ figma.ui.onmessage = async (msg: PluginMessage) => {
 
       case "duplicate-node":
         await handleDuplicateNode(msg.data as string);
+        break;
+
+      case "fix-selection-layout":
+        handleFixSelectionLayout();
         break;
 
       default:
@@ -372,6 +391,28 @@ async function handleAnalyzeSelection(): Promise<void> {
 }
 
 /**
+ * Handle Auto-Layout Fix Request
+ */
+function handleFixSelectionLayout(): void {
+  const selection = figma.currentPage.selection;
+
+  if (selection.length === 0) {
+    figma.notify("Please select items to fix", { error: true });
+    return;
+  }
+
+  const analysis = analyzeLayout(selection);
+  const serialized = serializeForAI(selection);
+
+  figma.ui.postMessage({
+    type: "layout-analysis-complete",
+    data: { analysis, serialized },
+  });
+
+  figma.notify(`Analyzed ${selection.length} items. Messiness: ${Math.round(analysis.messinessScore * 100)}%`);
+}
+
+/**
  * Resize the plugin UI with type safety
  */
 function handleResizeUI(size: { width: number; height: number }): void {
@@ -418,9 +459,38 @@ async function handleExportCode(): Promise<void> {
 // Selection Listener
 // ============================================================================
 
+// ============================================================================
+// Selection Listener
+// ============================================================================
+
+let selectionTimeout: number | undefined;
+
 figma.on("selectionchange", () => {
   handleGetSelection();
+
+  if (selectionTimeout) clearTimeout(selectionTimeout);
+  // @ts-ignore - setTimeout returns number in this env, but types might say NodeJS.Timeout
+  selectionTimeout = setTimeout(() => {
+    handleSelectionContext();
+  }, 500);
 });
+
+function handleSelectionContext() {
+  const selection = figma.currentPage.selection;
+
+  const context = {
+    count: selection.length,
+    type: selection.length === 1 ? selection[0].type : (selection.length > 0 ? 'MULTIPLE' : 'EMPTY'),
+    hasAutoLayout: selection.length === 1 && 'layoutMode' in selection[0] && (selection[0] as FrameNode).layoutMode !== 'NONE',
+    text: selection.length === 1 && selection[0].type === 'TEXT' ? (selection[0] as TextNode).characters.substring(0, 50) : undefined,
+    name: selection.length === 1 ? selection[0].name : undefined
+  };
+
+  figma.ui.postMessage({
+    type: "selection-context-update",
+    data: context,
+  });
+}
 
 // ============================================================================
 // Helper Functions
@@ -471,8 +541,7 @@ async function describeNode(node: SceneNode, depth: number): Promise<string> {
     const textNode = node as TextNode;
     const preview = textNode.characters.slice(0, 50);
     lines.push(
-      `${indent}  Text: "${preview}${
-        textNode.characters.length > 50 ? "..." : ""
+      `${indent}  Text: "${preview}${textNode.characters.length > 50 ? "..." : ""
       }"`
     );
     lines.push(`${indent}  Font size: ${String(textNode.fontSize)}`);

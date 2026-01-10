@@ -237,6 +237,96 @@ Keep text concise and action-oriented for buttons, clear and helpful for labels.
   }
 
   /**
+   * Generate UI from an image (Screenshot to Figma)
+   */
+  async generateFromImage(
+    imageBase64: string,
+    additionalPrompt: string = "",
+    model: GeminiModel = "gemini-2.0-flash"
+  ): Promise<GeneratedUISchema> {
+    const systemPrompt = `You are an expert UI engineer. Analyze this screenshot and reconstruct it as a scalable Figma UI schema.
+    
+    1. Identify the layout structure (Rows, Columns, Grids).
+    2. Detect standard components (Buttons, Inputs, Cards).
+    3. Approximate colors and whitespace.
+    
+    Return a valid JSON UI schema matching the interface. Use "FRAME" for containers with auto-layout.
+    Ensure "layoutMode" is set correctly (HORIZONTAL/VERTICAL) for containers.`;
+
+    const geminiRequest: GeminiRequest = {
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: imageBase64,
+              },
+            },
+            {
+              text: additionalPrompt || "Recreate this UI in Figma",
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        ...this.getGenerationConfig(model),
+        responseMimeType: "application/json",
+      },
+    };
+
+    const response = await this.callAPI(model, geminiRequest);
+    return this.parseUIResponse(response);
+  }
+
+  /**
+   * Test the connection to the Gemini API
+   * Used for validating API keys and model access
+   */
+  async testConnection(model: GeminiModel): Promise<{ success: boolean; message: string }> {
+    try {
+      const geminiRequest: GeminiRequest = {
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: "Ping" }],
+          },
+        ],
+        generationConfig: {
+          maxOutputTokens: 1,
+        },
+      };
+
+      const endpoint = `${API_BASE}/${model}:generateContent?key=${this.apiKey}`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(geminiRequest),
+      });
+
+      if (!response.ok) {
+        const error: GeminiError = await response.json();
+        const errorMessage = error.error?.message || response.statusText;
+
+        if (response.status === 400) return { success: false, message: "Invalid Request: Check Model ID" };
+        if (response.status === 401) return { success: false, message: "Invalid API Key" };
+        if (response.status === 403) return { success: false, message: "Access Denied (Quota/Geo)" };
+        if (response.status === 404) return { success: false, message: `Model Not Found: ${model}` };
+
+        return { success: false, message: `Error ${response.status}: ${errorMessage}` };
+      }
+
+      return { success: true, message: "Connected successfully" };
+    } catch (e) {
+      return { success: false, message: e instanceof Error ? e.message : "Network Error" };
+    }
+  }
+
+  /**
    * Make API call to Gemini with retry logic and timeout
    */
   private async callAPI(

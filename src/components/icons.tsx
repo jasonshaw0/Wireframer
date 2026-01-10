@@ -417,3 +417,129 @@ export const IconFolder: React.FC<IconProps> = ({ size = 16, className, strokeWi
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
     </svg>
 );
+
+// Minimize icon (horizontal line)
+export const IconMinimize: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+);
+
+// Maximize icon (expand)
+export const IconMaximize: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+    </svg>
+);
+
+// Tools/wrench icon
+export const IconTools: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+    </svg>
+);
+
+// Image/photo icon
+export const IconImage: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <polyline points="21 15 16 10 5 21" />
+    </svg>
+);
+
+// Variants/copies icon
+export const IconVariants: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <rect x="2" y="6" width="8" height="12" rx="1" />
+        <rect x="8" y="4" width="8" height="12" rx="1" />
+        <rect x="14" y="2" width="8" height="12" rx="1" />
+    </svg>
+);
+
+// Lightbulb/suggestion icon
+export const IconLightbulb: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M9 18h6" />
+        <path d="M10 22h4" />
+        <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+    </svg>
+);
+
+// Circuit/logic gate icon
+export const IconCircuit: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <rect x="9" y="6" width="6" height="12" rx="1" />
+        <line x1="3" y1="9" x2="9" y2="9" />
+        <line x1="3" y1="15" x2="9" y2="15" />
+        <line x1="15" y1="12" x2="21" y2="12" />
+        <circle cx="18" cy="12" r="2" />
+    </svg>
+);
+
+// Flowchart icon
+export const IconFlowchart: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <rect x="8" y="2" width="8" height="4" rx="1" />
+        <rect x="8" y="18" width="8" height="4" rx="1" />
+        <path d="M12 6v4" />
+        <path d="M12 14v4" />
+        <path d="M6 10l6 2 6-2" />
+        <polyline points="6 10 6 14 12 16" />
+        <polyline points="18 10 18 14 12 16" />
+    </svg>
+);
+
+// Math/sigma icon
+export const IconMath: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M18 4H6l6 8-6 8h12" />
+    </svg>
+);
+
+// Architecture/building icon
+export const IconArchitecture: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <rect x="4" y="10" width="6" height="11" />
+        <rect x="14" y="6" width="6" height="15" />
+        <line x1="10" y1="21" x2="14" y2="21" />
+        <path d="M7 10V6l5-4 5 4v4" />
+    </svg>
+);
+
+// Fix/repair/auto-layout icon
+export const IconFix: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+    </svg>
+);
+
+// Upload icon
+export const IconUpload: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+);
+
+// Text/type icon
+export const IconType: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <polyline points="4 7 4 4 20 4 20 7" />
+        <line x1="9" y1="20" x2="15" y2="20" />
+        <line x1="12" y1="4" x2="12" y2="20" />
+    </svg>
+);
+
+// Scan/screenshot icon
+export const IconScan: React.FC<IconProps> = ({ size = 16, className, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+        <rect x="7" y="7" width="10" height="10" rx="1" />
+    </svg>
+);
+
